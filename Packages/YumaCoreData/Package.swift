@@ -30,7 +30,12 @@ let package = Package(
         ),
         .target(
             name: "YumaKeychain",
-            dependencies: []
+            dependencies: [
+                .product(name: "YumaCore", package: "YumaCoreNetwork"),
+                .product(name: "InnerTube", package: "YumaCoreNetwork"),
+                .product(name: "SpotifyCore", package: "YumaCoreNetwork"),
+                .product(name: "FlacCore", package: "YumaCoreNetwork")
+            ]
         ),
         .target(
             name: "YumaBackup",

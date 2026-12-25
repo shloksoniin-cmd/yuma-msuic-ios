@@ -35,11 +35,11 @@ let package = Package(
         ),
         .target(
             name: "SpotifyCore",
-            dependencies: ["YumaCore", "YumaTransport"]
+            dependencies: ["YumaCore", "YumaTransport", "InnerTube"]
         ),
         .target(
             name: "FlacCore",
-            dependencies: ["YumaCore", "YumaTransport"]
+            dependencies: ["YumaCore", "YumaTransport", "InnerTube"]
         ),
         .target(
             name: "YumaLyrics",

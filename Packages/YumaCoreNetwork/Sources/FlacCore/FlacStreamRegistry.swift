@@ -23,14 +23,16 @@ public protocol FlacStreamProvider: Sendable {
     ) async throws -> ResolvedStream?
 }
 
-/// Phase 2 implements Monochrome (Streamer/Relay + Turnstile) and Qobuz/QBDLX
-/// parallel race resolution with automatic AAC fallback handled in `YumaCoreAudio`.
+/// Parallel priority race across lossless FLAC providers (`Monochrome`, `Qobuz`) with
+/// a 12-second timeout and deterministic priority ordering.
 public final class FlacStreamRegistry: @unchecked Sendable {
     public static let resolveTimeoutSeconds: TimeInterval = 12.0
     private let providers: [FlacStreamProvider]
+    private let timeoutSeconds: TimeInterval
 
-    public init(providers: [FlacStreamProvider] = []) {
+    public init(providers: [FlacStreamProvider] = [], timeoutSeconds: TimeInterval = FlacStreamRegistry.resolveTimeoutSeconds) {
         self.providers = providers
+        self.timeoutSeconds = timeoutSeconds
     }
 
     public func resolveFirstAvailable(
@@ -39,16 +41,60 @@ public final class FlacStreamRegistry: @unchecked Sendable {
         isrc: String?,
         quality: FlacQuality
     ) async -> ResolvedStream? {
-        for provider in providers {
-            if let stream = try? await provider.resolve(
-                title: title,
-                artist: artist,
-                isrc: isrc,
-                quality: quality
-            ) {
-                return stream
+        guard !providers.isEmpty else { return nil }
+        let ordered = providers
+        let deadline = timeoutSeconds
+
+        return await withTaskGroup(of: (Int, ResolvedStream?).self) { group in
+            for (index, provider) in ordered.enumerated() {
+                group.addTask {
+                    let stream = try? await provider.resolve(
+                        title: title,
+                        artist: artist,
+                        isrc: isrc,
+                        quality: quality
+                    )
+                    return (index, stream)
+                }
             }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
+                return (-1, nil)
+            }
+
+            var results: [Int: ResolvedStream?] = [:]
+            var nextPriorityIndex = 0
+            var timedOut = false
+
+            for await (index, stream) in group {
+                if index == -1 {
+                    timedOut = true
+                    break
+                }
+                results[index] = stream
+
+                while nextPriorityIndex < ordered.count, let resolved = results[nextPriorityIndex] {
+                    if let winner = resolved {
+                        group.cancelAll()
+                        return winner
+                    }
+                    nextPriorityIndex += 1
+                }
+                if nextPriorityIndex >= ordered.count {
+                    group.cancelAll()
+                    return nil
+                }
+            }
+
+            group.cancelAll()
+            if timedOut {
+                for idx in 0..<ordered.count {
+                    if let resolved = results[idx], let winner = resolved {
+                        return winner
+                    }
+                }
+            }
+            return nil
         }
-        return nil
     }
 }

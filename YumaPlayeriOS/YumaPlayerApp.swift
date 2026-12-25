@@ -15,9 +15,7 @@ struct YumaPlayerApp: App {
 
     init() {
         do {
-            let schema = Schema(YumaSchema.allModels)
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            modelContainer = try ModelContainer(for: schema, configurations: [config])
+            modelContainer = try YumaModelContainerFactory.makePersistentContainer()
         } catch {
             fatalError("Failed to initialize YumaPlayer SwiftData container: \(error)")
         }

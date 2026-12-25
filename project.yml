@@ -93,11 +93,48 @@ targets:
       - package: YumaFeatures
         product: YumaFeatures
 
+  YumaPlayeriOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: YumaPlayeriOSTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: re.muwmix.yumaplayer.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - target: YumaPlayeriOS
+      - package: YumaCoreNetwork
+        product: YumaCore
+      - package: YumaCoreNetwork
+        product: YumaTransport
+      - package: YumaCoreNetwork
+        product: YumaCipher
+      - package: YumaCoreNetwork
+        product: InnerTube
+      - package: YumaCoreNetwork
+        product: SpotifyCore
+      - package: YumaCoreNetwork
+        product: FlacCore
+      - package: YumaCoreData
+        product: YumaPersistence
+      - package: YumaCoreData
+        product: YumaPreferences
+      - package: YumaCoreData
+        product: YumaKeychain
+
 schemes:
   YumaPlayeriOS:
     build:
       targets:
         YumaPlayeriOS: all
+        YumaPlayeriOSTests: [test]
+    test:
+      config: Debug
+      targets:
+        - YumaPlayeriOSTests
     run:
       config: Debug
     profile:
