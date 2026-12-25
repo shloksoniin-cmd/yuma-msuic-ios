@@ -1,0 +1,8 @@
+// Safe default build configuration (tracked in git).
+// For local API tokens, copy Secrets.xcconfig.example -> Secrets.xcconfig
+// and uncomment the include line below locally (do not commit Secrets.xcconfig).
+// #include "Secrets.xcconfig"
+
+CANVAS_BEARER_TOKEN =
+CANVAS_TIDAL_TOKEN =
+EXTRACTOR_BEARER =

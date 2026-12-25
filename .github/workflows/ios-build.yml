@@ -1,0 +1,65 @@
+name: iOS Build (Unsigned IPA)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - "phase-*"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build unsigned Release app (iphoneos)
+        run: |
+          xcodebuild build \
+            -project YumaPlayeriOS.xcodeproj \
+            -scheme YumaPlayeriOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/YumaPlayeriOS.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload build/YumaPlayeriOS-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -r -y YumaPlayeriOS-unsigned.ipa Payload)
+          ls -lh build/YumaPlayeriOS-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YumaPlayeriOS-unsigned-ipa
+          path: build/YumaPlayeriOS-unsigned.ipa
+          retention-days: 14

@@ -1,0 +1,25 @@
+# Xcode & XcodeGen generated files
+*.xcodeproj/
+*.xcworkspace/
+!default.workspace
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcuserstate
+xcuserdata/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Secrets & local overrides
+Config/Secrets.xcconfig
+
+# Reference Android clone
+reference-android/
+
+# OS files
+.DS_Store
+Thumbs.db
