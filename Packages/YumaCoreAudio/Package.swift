@@ -32,6 +32,8 @@ let package = Package(
             name: "YumaAudioEngine",
             dependencies: [
                 .product(name: "YumaCore", package: "YumaCoreNetwork"),
+                .product(name: "YumaTransport", package: "YumaCoreNetwork"),
+                .product(name: "FlacCore", package: "YumaCoreNetwork"),
                 "YumaAudioDSP",
                 "YumaSession"
             ]

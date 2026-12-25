@@ -124,6 +124,12 @@ targets:
         product: YumaPreferences
       - package: YumaCoreData
         product: YumaKeychain
+      - package: YumaCoreAudio
+        product: YumaAudioDSP
+      - package: YumaCoreAudio
+        product: YumaAudioEngine
+      - package: YumaCoreAudio
+        product: YumaSession
 
 schemes:
   YumaPlayeriOS:
