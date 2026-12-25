@@ -80,8 +80,11 @@ public actor StreamDiskCacheManager {
         for (header, value) in stream.headers {
             request.setValue(value, forHTTPHeaderField: header)
         }
+        let headerNames = stream.headers.keys.sorted().joined(separator: ",")
+        let host = stream.url.host ?? "unknown-host"
         let (data, response) = try await http.data(for: request)
         guard (200..<300).contains(response.statusCode) else {
+            print("[StreamDiskCache] HTTP \(response.statusCode) downloading \(mediaId) origin=\(stream.origin) host=\(host) headers=[\(headerNames)]")
             throw StreamDiskCacheError.downloadFailed(status: response.statusCode)
         }
         if ext == "flac" && !FlacHeaderParser.isValidFlacMagic(data) {

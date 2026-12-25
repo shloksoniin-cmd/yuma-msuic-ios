@@ -268,6 +268,7 @@ public final class PlaybackController: ObservableObject {
                     losslessOnly: losslessOnly
                 )
                 resolvedHint = resolved
+                print("[PlaybackController] Resolved track=\(track.id) origin=\(resolved.origin) host=\(resolved.url.host ?? "unknown") mime=\(resolved.mimeType)")
                 fileURL = try await diskCache.fetchAndCache(mediaId: track.id, stream: resolved, bucket: .streams)
             } else {
                 lastErrorMessage = "No stream coordinator configured for remote track."
@@ -284,6 +285,7 @@ public final class PlaybackController: ObservableObject {
                         crossfadeDurationMs: self.crossfadeDurationMs
                     )
                 } catch {
+                    print("[PlaybackController] Stereo engine error for \(track.id): \(error)")
                     self.lastErrorMessage = error.localizedDescription
                 }
             }
@@ -298,6 +300,7 @@ public final class PlaybackController: ObservableObject {
             pushNowPlaying()
             schedulePrefetch()
         } catch {
+            print("[PlaybackController] Failed loadAndPlay for \(track.id): \(error)")
             lastErrorMessage = error.localizedDescription
             switch recovery.evaluate(mediaId: track.id, error: error) {
             case let .retry(evictCache):

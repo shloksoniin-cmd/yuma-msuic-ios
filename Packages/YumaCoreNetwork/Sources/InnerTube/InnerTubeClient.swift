@@ -32,9 +32,18 @@ public struct InnerTubeClientProfile: Equatable, Sendable {
     public let deviceModel: String?
     public let androidSdkVersion: String?
     public let loginSupported: Bool
+    public let loginRequired: Bool
     public let useSignatureTimestamp: Bool
     public let useWebPoTokens: Bool
     public let isEmbedded: Bool
+
+    public var isTVClient: Bool {
+        name == "TVHTML5" || name == "TVHTML5_SIMPLY_EMBEDDED_PLAYER" || name == "TVHTML5_SIMPLY"
+    }
+
+    public var isWebLikeClient: Bool {
+        name == "WEB" || name == "WEB_REMIX" || name == "WEB_CREATOR" || name == "MWEB" || name == "WEB_EMBEDDED_PLAYER"
+    }
 
     public var requestOrigin: String {
         switch name {
@@ -53,6 +62,23 @@ public struct InnerTubeClientProfile: Equatable, Sendable {
         }
     }
 
+    /// Headers required when downloading from `googlevideo.com`, matching Android's `StreamClientUtils.kt`.
+    /// Native clients (`IOS`, `ANDROID_VR`, `VISIONOS`) must NOT send `Origin` or `Referer`.
+    public func streamDownloadHeaders(cookie: String? = nil) -> [String: String] {
+        var headers: [String: String] = ["User-Agent": userAgent]
+        if isTVClient {
+            headers["Origin"] = InnerTubeEndpoints.youtubeOrigin
+            headers["Referer"] = InnerTubeEndpoints.youtubeTVReferer
+        } else if isWebLikeClient {
+            headers["Origin"] = InnerTubeEndpoints.musicOrigin
+            headers["Referer"] = InnerTubeEndpoints.musicReferer
+        }
+        if (isTVClient || isWebLikeClient), let cookie = cookie, !cookie.isEmpty {
+            headers["Cookie"] = cookie
+        }
+        return headers
+    }
+
     public func apiURL(endpoint: String) -> String {
         "\(requestOrigin)/youtubei/v1/\(endpoint)"
     }
@@ -68,6 +94,7 @@ public struct InnerTubeClientProfile: Equatable, Sendable {
         deviceModel: String? = nil,
         androidSdkVersion: String? = nil,
         loginSupported: Bool = false,
+        loginRequired: Bool = false,
         useSignatureTimestamp: Bool = false,
         useWebPoTokens: Bool = false,
         isEmbedded: Bool = false
@@ -82,6 +109,7 @@ public struct InnerTubeClientProfile: Equatable, Sendable {
         self.deviceModel = deviceModel
         self.androidSdkVersion = androidSdkVersion
         self.loginSupported = loginSupported
+        self.loginRequired = loginRequired
         self.useSignatureTimestamp = useSignatureTimestamp
         self.useWebPoTokens = useWebPoTokens
         self.isEmbedded = isEmbedded
@@ -139,24 +167,50 @@ public struct InnerTubeClientProfile: Equatable, Sendable {
         androidSdkVersion: "32"
     )
 
+    public static let androidVR16148 = InnerTubeClientProfile(
+        name: "ANDROID_VR",
+        clientId: "28",
+        version: "1.61.48",
+        userAgent: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)",
+        osName: "Android",
+        osVersion: "12",
+        deviceMake: "Oculus",
+        deviceModel: "Quest 3",
+        androidSdkVersion: "32"
+    )
+
+    public static let tvHtml5 = InnerTubeClientProfile(
+        name: "TVHTML5",
+        clientId: "7",
+        version: "7.20260114.00.00",
+        userAgent: "Mozilla/5.0 (Cobalt/25.lts.2; Linux) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        loginSupported: true,
+        loginRequired: true,
+        useSignatureTimestamp: true
+    )
+
     public static let tvHtml5SimplyEmbedded = InnerTubeClientProfile(
         name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
         clientId: "85",
         version: "2.0",
         userAgent: "Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15",
         loginSupported: true,
+        loginRequired: true,
         useSignatureTimestamp: true,
         isEmbedded: true
     )
 
-    /// Fallback ladder preferring clean AAC/M4A playback without PO-token friction first.
+    /// Fallback ladder matching Android `PlaybackClientSelector.STREAM_FALLBACK_CLIENTS`,
+    /// prioritizing clients that do not require a Web PoToken first.
     public static let streamFallbackLadder: [InnerTubeClientProfile] = [
-        .visionOS,
-        .iosMusic,
         .ios,
         .androidVRNoAuth,
-        .webRemix,
-        .tvHtml5SimplyEmbedded
+        .androidVR16148,
+        .iosMusic,
+        .visionOS,
+        .tvHtml5,
+        .tvHtml5SimplyEmbedded,
+        .webRemix
     ]
 }
 

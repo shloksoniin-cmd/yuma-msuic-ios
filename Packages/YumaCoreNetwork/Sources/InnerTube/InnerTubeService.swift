@@ -136,18 +136,30 @@ public final class InnerTubeService: InnerTubeServicing, @unchecked Sendable {
     }
 
     public func resolveStream(videoId: String, preferAAC: Bool = true) async throws -> ResolvedStream {
-        let state = await authStore.currentState()
+        var state = await authStore.currentState()
+        if !state.hasPlaybackLoginContext && (state.visitorData?.isEmpty ?? true) {
+            if let visitor = try? await fetchVisitorData() {
+                state.visitorData = visitor
+            }
+        }
         var lastError: Error = InnerTubeError.allClientsFailed
 
         for client in InnerTubeClientProfile.streamFallbackLadder {
+            if client.loginRequired && !state.hasPlaybackLoginContext {
+                print("[InnerTube] Skipping \(client.name)@\(client.version) (loginRequired, anonymous session)")
+                continue
+            }
             do {
                 let sts: Int? = client.useSignatureTimestamp ? try? await cipherEngine.signatureTimestamp(videoId: videoId) : nil
                 let payload = try await fetchPlayer(videoId: videoId, client: client, auth: state, signatureTimestamp: sts)
                 guard payload.playabilityStatus == "OK" else {
-                    lastError = InnerTubeError.unplayable(payload.playabilityReason ?? payload.playabilityStatus)
+                    let reason = payload.playabilityReason ?? payload.playabilityStatus
+                    print("[InnerTube] \(client.name)@\(client.version) unplayable: \(payload.playabilityStatus) (\(reason))")
+                    lastError = InnerTubeError.unplayable(reason)
                     continue
                 }
                 guard let format = InnerTubeParsers.selectBestAudioFormat(from: payload, preferAAC: preferAAC) else {
+                    print("[InnerTube] \(client.name)@\(client.version) returned no audio format")
                     lastError = InnerTubeError.noAudioFormat
                     continue
                 }
@@ -156,11 +168,18 @@ public final class InnerTubeService: InnerTubeServicing, @unchecked Sendable {
                 if let cipher = format.signatureCipher {
                     resolvedURL = try await cipherEngine.resolveStreamURL(videoId: videoId, signatureCipher: cipher)
                 } else if let rawURL = format.url, let url = URL(string: rawURL) {
-                    resolvedURL = try await cipherEngine.transformNParameter(videoId: videoId, url: url)
+                    if client.useSignatureTimestamp {
+                        resolvedURL = (try? await cipherEngine.transformNParameter(videoId: videoId, url: url)) ?? url
+                    } else {
+                        resolvedURL = url
+                    }
                 } else {
                     lastError = InnerTubeError.noAudioFormat
                     continue
                 }
+
+                // Patch cver query param to prevent client-version mismatch 403s on googlevideo.com.
+                resolvedURL = Self.patchingClientVersion(client.version, on: resolvedURL)
 
                 if client.useWebPoTokens, let pot = state.poTokenGvs ?? state.poToken, !pot.isEmpty {
                     resolvedURL = Self.appendingPoToken(pot, to: resolvedURL)
@@ -168,6 +187,9 @@ public final class InnerTubeService: InnerTubeServicing, @unchecked Sendable {
 
                 let expiresAt = Self.parseExpiry(from: resolvedURL)
                     ?? Date().addingTimeInterval(TimeInterval(max(60, payload.expiresInSeconds)))
+                let downloadHeaders = client.streamDownloadHeaders(cookie: state.hasLoginCookie ? state.cookie : nil)
+                let host = resolvedURL.host ?? "unknown-host"
+                print("[InnerTube] Resolved \(videoId) via \(client.name)@\(client.version) host=\(host) itag=\(format.itag) mime=\(format.mimeType)")
 
                 return ResolvedStream(
                     url: resolvedURL,
@@ -178,10 +200,11 @@ public final class InnerTubeService: InnerTubeServicing, @unchecked Sendable {
                     bitsPerSample: nil,
                     perceptualLoudnessDb: payload.perceptualLoudnessDb ?? payload.loudnessDb,
                     expiresAt: expiresAt,
-                    origin: "innertube:\(client.name)",
-                    headers: ["User-Agent": client.userAgent]
+                    origin: "innertube:\(client.name)@\(client.version)",
+                    headers: downloadHeaders
                 )
             } catch {
+                print("[InnerTube] \(client.name)@\(client.version) failed: \(error)")
                 lastError = error
             }
         }
@@ -223,13 +246,15 @@ public final class InnerTubeService: InnerTubeServicing, @unchecked Sendable {
                 body["context"] = makeContext(client: client, auth: auth, includeDataSyncId: false)
                 let (retryData, retryResp) = try await postJSON(urlString: urlString, client: client, body: body, auth: auth, setLogin: false)
                 guard (200..<300).contains(retryResp.statusCode) else {
-                    throw HTTPClientError.httpStatus(code: retryResp.statusCode, body: "", retryAfterSeconds: retryResp.retryAfterSeconds)
+                    let snippet = String((String(data: retryData, encoding: .utf8) ?? "").prefix(240))
+                    throw HTTPClientError.httpStatus(code: retryResp.statusCode, body: snippet, retryAfterSeconds: retryResp.retryAfterSeconds)
                 }
                 return try InnerTubeParsers.parsePlayerResponse(data: retryData)
             }
         }
         guard (200..<300).contains(httpResp.statusCode) else {
-            throw HTTPClientError.httpStatus(code: httpResp.statusCode, body: "", retryAfterSeconds: httpResp.retryAfterSeconds)
+            let snippet = String((String(data: data, encoding: .utf8) ?? "").prefix(240))
+            throw HTTPClientError.httpStatus(code: httpResp.statusCode, body: snippet, retryAfterSeconds: httpResp.retryAfterSeconds)
         }
         return try InnerTubeParsers.parsePlayerResponse(data: data)
     }
@@ -308,6 +333,17 @@ public final class InnerTubeService: InnerTubeServicing, @unchecked Sendable {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         var items = components.queryItems ?? []
         items.append(URLQueryItem(name: "pot", value: token))
+        components.queryItems = items
+        return components.url ?? url
+    }
+
+    private static func patchingClientVersion(_ clientVersion: String, on url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              var items = components.queryItems,
+              let idx = items.firstIndex(where: { $0.name == "cver" }) else {
+            return url
+        }
+        items[idx] = URLQueryItem(name: "cver", value: clientVersion)
         components.queryItems = items
         return components.url ?? url
     }
