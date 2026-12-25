@@ -1,7 +1,5 @@
 import SwiftData
 import SwiftUI
-import YDS
-import YumaAudioEngine
 import YumaFeatures
 import YumaPersistence
 import YumaPreferences
@@ -9,8 +7,7 @@ import YumaSession
 
 @main
 struct YumaPlayerApp: App {
-    @StateObject private var preferences = AppPreferences.shared
-    @StateObject private var spatialRouter = SpatialPassthroughRouter()
+    @StateObject private var container = AppContainer()
     private let modelContainer: ModelContainer
 
     init() {
@@ -24,11 +21,8 @@ struct YumaPlayerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootShellView(
-                preferences: preferences,
-                spatialRouter: spatialRouter
-            )
-            .preferredColorScheme(preferences.themeMode.swiftUIColorScheme)
+            RootShellView(container: container)
+                .preferredColorScheme(container.preferences.themeMode.swiftUIColorScheme)
         }
         .modelContainer(modelContainer)
     }
