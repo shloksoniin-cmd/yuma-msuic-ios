@@ -44,19 +44,19 @@ public final class PlaybackController: ObservableObject {
     private var sleepTask: Task<Void, Never>?
 
     public init(
-        stereoEngine: StereoAudioEngine = StereoAudioEngine(),
-        spatialRouter: SpatialPassthroughRouter = SpatialPassthroughRouter(),
-        diskCache: StreamDiskCacheManager = StreamDiskCacheManager(),
-        streamCoordinator: AudioStreamCoordinator? = nil
-    ) {
-        self.stereoEngine = stereoEngine
-        self.spatialRouter = spatialRouter
-        self.diskCache = diskCache
-        self.streamCoordinator = streamCoordinator
-        self.prefetcher = streamCoordinator.map { StreamPrefetcher(coordinator: $0, diskCache: diskCache) }
+            stereoEngine: StereoAudioEngine? = nil,
+            spatialRouter: SpatialPassthroughRouter? = nil,
+            diskCache: StreamDiskCacheManager = StreamDiskCacheManager(),
+            streamCoordinator: AudioStreamCoordinator? = nil
+        ) {
+            self.stereoEngine = stereoEngine ?? StereoAudioEngine()
+            self.spatialRouter = spatialRouter ?? SpatialPassthroughRouter()
+            self.diskCache = diskCache
+            self.streamCoordinator = streamCoordinator
+            self.prefetcher = streamCoordinator.map { StreamPrefetcher(coordinator: $0, diskCache: diskCache) }
 
-        bindSubsystems()
-    }
+            bindSubsystems()
+        }
 
     private func bindSubsystems() {
         spatialRouter.onPauseStereoEngine = { [weak self] in
